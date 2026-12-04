@@ -1,0 +1,22 @@
+name: Altin Day Trading Tarama
+on:
+  schedule:
+    - cron: "*/15 7-9,12-16 * * 1-5"
+  workflow_dispatch:
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python Kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Kütüphaneleri Yükle
+        run: pip install yfinance pandas requests pytz
+      - name: Piyasayı Tara
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python cloud_bot.py
