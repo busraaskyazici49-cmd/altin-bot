@@ -59,7 +59,7 @@ def calculate_adx(df, period=14):
 def get_spot_xau(interval="15min", outputsize=100):
     if TWELVE_DATA_KEY:
         try:
-            td_base = "https://" + "https://twelvedata.com"
+            td_base = "https://api." + "twelvedata." + "com/time_series"
             url = f"{td_base}?symbol=XAU/USD&interval={interval}&outputsize={outputsize}&apikey={TWELVE_DATA_KEY}"
             r = requests.get(url, timeout=15).json()
             if "values" in r:
@@ -81,7 +81,7 @@ def get_spot_xau(interval="15min", outputsize=100):
 def ask_gemini_coach(summary_text):
     if not GEMINI_API_KEY:
         return True, "AI anahtarı girilmedi, teknik kurallar onayladı."
-    gem_base = "https://" + "https://googleapis.com"
+    gem_base = "https://generativelanguage." + "googleapis." + "com/v1beta/models/gemini-2.5-flash:generateContent"
     url = f"{gem_base}?key={GEMINI_API_KEY}"
     prompt = (
         "Sen profesyonel bir XAU/USD (Altın) kurumsal day trader koçusun. "
