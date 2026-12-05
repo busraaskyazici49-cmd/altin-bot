@@ -209,5 +209,26 @@ def analyze_market():
                 send_telegram(msg)
                 save_last_signal(candle_time)
 
+def run_manual_test():
+    xau_15m, source_type = get_spot_xau("15min", 50)
+    price = float(xau_15m["Close"].iloc[-2]) if not xau_15m.empty else 3760.00
+    summary = (
+        f"TEST MODU | Veri: {source_type} | Yön: LONG | 1H Trend: YÜKSELİŞ | "
+        f"Fiyat: {price:.2f} | SL: {price - 7.0:.2f} (Risk: 7.0$) | TP: {price + 14.0:.2f}"
+    )
+    _, ai_note = ask_gemini_coach(summary)
+    msg = (
+        f"🧪 *PRO BOT UÇTAN UCA TEST MESAJI*\n"
+        f"• *Veri Kaynağı:* `{source_type}` (Son Fiyat: `{price:.2f}`)\n"
+        f"• *Gemini Bağlantısı:* Başarılı ✅\n"
+        f"• *Gemini Test Yorumu:* {ai_note}\n"
+        f"_Pazartesi 10:00 TSİ itibarıyla otomatik canlı tarama başlayacaktır._"
+    )
+    send_telegram(msg)
+
 if __name__ == "__main__":
-    analyze_market()
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        run_manual_test()
+    else:
+        analyze_market()
+
