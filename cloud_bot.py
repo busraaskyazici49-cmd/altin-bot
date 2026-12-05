@@ -97,6 +97,9 @@ def ask_gemini_coach(summary_text):
             timeout=25
         )
         data = resp.json()
+        if "candidates" not in data:
+            err_msg = data.get("error", {}).get("message", str(data))
+            return True, f"Gemini API Uyarısı: {err_msg[:120]}"
         reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
         return reply.upper().startswith("ONAY"), reply
     except Exception as e:
