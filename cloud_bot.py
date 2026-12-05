@@ -81,7 +81,7 @@ def get_spot_xau(interval="15min", outputsize=100):
 def ask_gemini_coach(summary_text):
     if not GEMINI_API_KEY:
         return True, "AI anahtarı girilmedi, teknik kurallar onayladı."
-    gem_base = "https://generativelanguage." + "googleapis." + "com/v1beta/models/gemini-2.5-flash:generateContent"
+    gem_base = "https://generativelanguage." + "googleapis." + "com/v1beta/models/gemini-3.5:generateContent"
     url = f"{gem_base}?key={GEMINI_API_KEY}"
     prompt = (
         "Sen profesyonel bir XAU/USD (Altın) kurumsal day trader koçusun. "
