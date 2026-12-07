@@ -1,7 +1,5 @@
 name: Altin Day Trading Tarama
 on:
-  schedule:
-    - cron: "*/15 7-9,12-16 * * 1-5"
   workflow_dispatch:
 
 permissions:
