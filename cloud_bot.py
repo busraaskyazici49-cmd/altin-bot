@@ -113,7 +113,7 @@ def analyze_market():
         return
 
     t = now.hour * 60 + now.minute
-    if not ((600 <= t <= 750) or (930 <= t <= 1170)) and not is_manual:
+    if not ((600 <= t <= 750) or (930 <= t <= 1170)):
         print(f"Seans dışı ({now.strftime('%H:%M')}), atlanıyor.")
         return
 
