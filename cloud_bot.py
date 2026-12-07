@@ -219,7 +219,4 @@ def analyze_market():
         send_telegram(calm_msg)
 
 if __name__ == "__main__":
-    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
-        now_tr = datetime.now(TR_TZ).strftime("%H:%M")
-        send_telegram(f"🚀 *Tarama başladı!* (`{now_tr}` TSİ) — Güncel XAU/USD ve DXY verileri kontrol ediliyor...")
     analyze_market()
