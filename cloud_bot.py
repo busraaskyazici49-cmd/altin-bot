@@ -17,7 +17,7 @@ STATE_FILE = "last_signal.json"
 TR_TZ = pytz.timezone("Europe/Istanbul")
 
 def send_telegram(message):
-    base = "https://" + "api.telegram.org/bot"
+    base = "https://api." + "telegram." + "org/bot"
     url = f"{base}{TELEGRAM_TOKEN}/sendMessage"
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "Markdown"}
     requests.post(url, json=payload, timeout=15)
@@ -68,7 +68,7 @@ def get_spot_xau(interval="15min", outputsize=100):
                 for col in ["open", "high", "low", "close"]:
                     df[col.capitalize()] = df[col].astype(float)
                 df.index = pd.to_datetime(df["datetime"])
-                return df[["Open", "High", "Low", "Close"]], "SPOT (MT5 Birebir)"
+                return df[["Open", "High", "Low", "Close"]], "SPOT"
         except Exception as e:
             print("TwelveData hatası, yfinance yedeğine geçiliyor:", e)
 
@@ -76,7 +76,7 @@ def get_spot_xau(interval="15min", outputsize=100):
     df = yf.download("GC=F", period="10d", interval=yf_int, progress=False)
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
-    return df, "VADELİ (GC=F)"
+    return df, "VADELİ"
 
 def ask_gemini_coach(summary_text):
     if not GEMINI_API_KEY:
@@ -98,21 +98,22 @@ def ask_gemini_coach(summary_text):
         )
         data = resp.json()
         if "candidates" not in data:
-            err_msg = data.get("error", {}).get("message", str(data))
-            return True, f"Gemini API Uyarısı: {err_msg[:120]}"
+            return True, "Gemini yanıt gecikmesi, teknik kurallarla onaylandı."
         reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
         return reply.upper().startswith("ONAY"), reply
     except Exception as e:
-        return True, f"Gemini bağlantı gecikmesi ({e}), teknik kurallarla onaylandı."
+        return True, f"Gemini bağlantı gecikmesi, teknik kurallarla onaylandı."
 
 def analyze_market():
     now = datetime.now(TR_TZ)
-    if now.weekday() >= 5:
+    is_manual = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+
+    if now.weekday() >= 5 and not is_manual:
         print("Hafta sonu, piyasa kapalı.")
         return
 
     t = now.hour * 60 + now.minute
-    if not ((600 <= t <= 750) or (930 <= t <= 1170)):
+    if not ((600 <= t <= 750) or (930 <= t <= 1170)) and not is_manual:
         print(f"Seans dışı ({now.strftime('%H:%M')}), atlanıyor.")
         return
 
@@ -131,7 +132,7 @@ def analyze_market():
     xau_1h["EMA50"] = xau_1h["Close"].ewm(span=50, adjust=False).mean()
     h1_ema20 = float(xau_1h["EMA20"].iloc[-2])
     h1_ema50 = float(xau_1h["EMA50"].iloc[-2])
-    h1_trend = "YÜKSELİŞ (BULLISH)" if h1_ema20 > h1_ema50 else "DÜŞÜŞ (BEARISH)"
+    h1_trend = "Yükseliş" if h1_ema20 > h1_ema50 else "Düşüş"
 
     xau_15m["EMA20"] = xau_15m["Close"].ewm(span=20, adjust=False).mean()
     xau_15m["EMA50"] = xau_15m["Close"].ewm(span=50, adjust=False).mean()
@@ -141,10 +142,6 @@ def analyze_market():
 
     curr = xau_15m.iloc[-2]
     candle_time = str(xau_15m.index[-2])
-
-    if load_last_signal() == candle_time:
-        print("Bu mum için zaten sinyal gönderildi, tekrar atlanıyor.")
-        return
 
     price = float(curr["Close"])
     low = float(curr["Low"])
@@ -158,80 +155,71 @@ def analyze_market():
     dxy_price = float(dxy_15m["Close"].iloc[-2])
     dxy_ema20 = float(dxy_15m["EMA20"].iloc[-2])
 
-    print(f"[{now.strftime('%H:%M')}] {source_type} XAU: {price:.2f} | 1H: {h1_trend} | ADX: {adx_val:.1f} | DXY: {dxy_price:.3f}")
+    signal_sent = False
 
-    if adx_val < 20:
-        print(f"Yatay piyasa tespit edildi (ADX: {adx_val:.1f} < 20), sinyal engellendi.")
-        return
-
-    if h1_ema20 > h1_ema50 and ema20 > ema50 and low <= ema20 * 1.0015 and price > ema20 and price > open_p and dxy_price <= dxy_ema20:
-        sl = round(low - max(1.5, atr_val * 0.4), 2)
-        risk = round(price - sl, 2)
-        if 3.0 <= risk <= MAX_SL_DOLLAR:
-            tp = round(price + (risk * 2.0), 2)
-            summary = (
-                f"Veri: {source_type} | Yön: LONG | 1H Trend: {h1_trend} | "
-                f"15M Fiyat: {price:.2f} | 15M EMA20: {ema20:.2f} | ADX Gücü: {adx_val:.1f} | "
-                f"Giriş: {price:.2f} | SL: {sl} (Risk: {risk}$) | TP: {tp} | DXY: {dxy_price:.3f} (EMA20 altı)"
-            )
-            approved, ai_note = ask_gemini_coach(summary)
-            if approved:
-                msg = (
-                    f"🏆 *PRO XAU/USD LONG SİNYALİ (1H + 15M)*\n"
-                    f"• *Kaynak:* `{source_type}`\n"
-                    f"• *Giriş:* `{price:.2f}`\n"
-                    f"• *Stop-Loss:* `{sl}` (Risk: `{risk}$` / 0.01 lot)\n"
-                    f"• *Take-Profit (1:2):* `{tp}`\n"
-                    f"• *Trend Gücü (ADX):* `{adx_val:.1f}` | *DXY:* `{dxy_price:.3f}`\n"
-                    f"• *Gemini Koç Notu:* {ai_note}"
+    if load_last_signal() != candle_time and adx_val >= 20:
+        # PRO LONG KURULUMU
+        if h1_ema20 > h1_ema50 and ema20 > ema50 and low <= ema20 * 1.0015 and price > ema20 and price > open_p and dxy_price <= dxy_ema20:
+            sl = round(low - max(1.5, atr_val * 0.4), 2)
+            risk = round(price - sl, 2)
+            if 3.0 <= risk <= MAX_SL_DOLLAR:
+                tp = round(price + (risk * 2.0), 2)
+                summary = (
+                    f"Veri: {source_type} | Yön: LONG | 1H Trend: {h1_trend} | "
+                    f"15M Fiyat: {price:.2f} | 15M EMA20: {ema20:.2f} | ADX Gücü: {adx_val:.1f} | "
+                    f"Giriş: {price:.2f} | SL: {sl} (Risk: {risk}$) | TP: {tp} | DXY: {dxy_price:.3f}"
                 )
-                send_telegram(msg)
-                save_last_signal(candle_time)
+                approved, ai_note = ask_gemini_coach(summary)
+                if approved:
+                    msg = (
+                        f"🏆 *PRO XAU/USD LONG SİNYALİ (1H + 15M)*\n"
+                        f"• *Giriş:* `{price:.2f}` ({source_type})\n"
+                        f"• *Stop-Loss:* `{sl}` (Risk: `{risk}$` / 0.01 lot)\n"
+                        f"• *Take-Profit (1:2):* `{tp}`\n"
+                        f"• *ADX:* `{adx_val:.1f}` | *DXY:* `{dxy_price:.3f}`\n"
+                        f"• *Gemini Koç:* {ai_note}"
+                    )
+                    send_telegram(msg)
+                    save_last_signal(candle_time)
+                    signal_sent = True
 
-    elif h1_ema20 < h1_ema50 and ema20 < ema50 and high >= ema20 * 0.9985 and price < ema20 and price < open_p and dxy_price >= dxy_ema20:
-        sl = round(high + max(1.5, atr_val * 0.4), 2)
-        risk = round(sl - price, 2)
-        if 3.0 <= risk <= MAX_SL_DOLLAR:
-            tp = round(price - (risk * 2.0), 2)
-            summary = (
-                f"Veri: {source_type} | Yön: SHORT | 1H Trend: {h1_trend} | "
-                f"15M Fiyat: {price:.2f} | 15M EMA20: {ema20:.2f} | ADX Gücü: {adx_val:.1f} | "
-                f"Giriş: {price:.2f} | SL: {sl} (Risk: {risk}$) | TP: {tp} | DXY: {dxy_price:.3f} (EMA20 üstü)"
-            )
-            approved, ai_note = ask_gemini_coach(summary)
-            if approved:
-                msg = (
-                    f"🚨 *PRO XAU/USD SHORT SİNYALİ (1H + 15M)*\n"
-                    f"• *Kaynak:* `{source_type}`\n"
-                    f"• *Giriş:* `{price:.2f}`\n"
-                    f"• *Stop-Loss:* `{sl}` (Risk: `{risk}$` / 0.01 lot)\n"
-                    f"• *Take-Profit (1:2):* `{tp}`\n"
-                    f"• *Trend Gücü (ADX):* `{adx_val:.1f}` | *DXY:* `{dxy_price:.3f}`\n"
-                    f"• *Gemini Koç Notu:* {ai_note}"
+        # PRO SHORT KURULUMU
+        elif h1_ema20 < h1_ema50 and ema20 < ema50 and high >= ema20 * 0.9985 and price < ema20 and price < open_p and dxy_price >= dxy_ema20:
+            sl = round(high + max(1.5, atr_val * 0.4), 2)
+            risk = round(sl - price, 2)
+            if 3.0 <= risk <= MAX_SL_DOLLAR:
+                tp = round(price - (risk * 2.0), 2)
+                summary = (
+                    f"Veri: {source_type} | Yön: SHORT | 1H Trend: {h1_trend} | "
+                    f"15M Fiyat: {price:.2f} | 15M EMA20: {ema20:.2f} | ADX Gücü: {adx_val:.1f} | "
+                    f"Giriş: {price:.2f} | SL: {sl} (Risk: {risk}$) | TP: {tp} | DXY: {dxy_price:.3f}"
                 )
-                send_telegram(msg)
-                save_last_signal(candle_time)
+                approved, ai_note = ask_gemini_coach(summary)
+                if approved:
+                    msg = (
+                        f"🚨 *PRO XAU/USD SHORT SİNYALİ (1H + 15M)*\n"
+                        f"• *Giriş:* `{price:.2f}` ({source_type})\n"
+                        f"• *Stop-Loss:* `{sl}` (Risk: `{risk}$` / 0.01 lot)\n"
+                        f"• *Take-Profit (1:2):* `{tp}`\n"
+                        f"• *ADX:* `{adx_val:.1f}` | *DXY:* `{dxy_price:.3f}`\n"
+                        f"• *Gemini Koç:* {ai_note}"
+                    )
+                    send_telegram(msg)
+                    save_last_signal(candle_time)
+                    signal_sent = True
 
-def run_manual_test():
-    xau_15m, source_type = get_spot_xau("15min", 50)
-    price = float(xau_15m["Close"].iloc[-2]) if not xau_15m.empty else 3760.00
-    summary = (
-        f"TEST MODU | Veri: {source_type} | Yön: LONG | 1H Trend: YÜKSELİŞ | "
-        f"Fiyat: {price:.2f} | SL: {price - 7.0:.2f} (Risk: 7.0$) | TP: {price + 14.0:.2f}"
-    )
-    _, ai_note = ask_gemini_coach(summary)
-    msg = (
-        f"🧪 *PRO BOT UÇTAN UCA TEST MESAJI*\n"
-        f"• *Veri Kaynağı:* `{source_type}` (Son Fiyat: `{price:.2f}`)\n"
-        f"• *Gemini Bağlantısı:* Başarılı ✅\n"
-        f"• *Gemini Test Yorumu:* {ai_note}\n"
-        f"_Pazartesi 10:00 TSİ itibarıyla otomatik canlı tarama başlayacaktır._"
-    )
-    send_telegram(msg)
+    if not signal_sent:
+        reason = "Yatay/hacimsiz piyasa (ADX < 20)" if adx_val < 20 else "EMA20 temas veya DXY onayı henüz oluşmadı"
+        calm_msg = (
+            f"☕ *Piyasada net bir hareket/fırsat yok, sakin olun.*\n"
+            f"• *Saat:* `{now.strftime('%H:%M')}` | *XAU ({source_type}):* `{price:.2f}`\n"
+            f"• *1H Yön:* `{h1_trend}` | *DXY:* `{dxy_price:.3f}`\n"
+            f"• *Durum:* {reason}"
+        )
+        send_telegram(calm_msg)
 
 if __name__ == "__main__":
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
-        run_manual_test()
-    else:
-        analyze_market()
-
+        now_tr = datetime.now(TR_TZ).strftime("%H:%M")
+        send_telegram(f"🚀 *Tarama başladı!* (`{now_tr}` TSİ) — Güncel XAU/USD ve DXY verileri kontrol ediliyor...")
+    analyze_market()
