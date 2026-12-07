@@ -113,10 +113,11 @@ def analyze_market():
         return
 
     t = now.hour * 60 + now.minute
-    if not ((600 <= t <= 750) or (930 <= t <= 1170)):
-        print(f"Seans dışı ({now.strftime('%H:%M')}), atlanıyor.")
+    # Hafta içi 09:00 - 23:30 TSİ arası kesintisiz tarama
+    if not (540 <= t <= 1410):
+        print(f"Gece kapalı saat ({now.strftime('%H:%M')}), atlanıyor.")
         return
-
+        
     xau_15m, source_type = get_spot_xau("15min", 100)
     xau_1h, _ = get_spot_xau("1h", 100)
     dxy_15m = yf.download("DX-Y.NYB", period="5d", interval="15m", progress=False)
