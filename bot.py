@@ -1,4 +1,5 @@
-﻿import time
+import os
+import time
 import requests
 import yfinance as yf
 import pandas as pd
@@ -6,23 +7,23 @@ from datetime import datetime
 import pytz
 
 # ================= AYARLAR =================
-TELEGRAM_TOKEN = "8686791926:AAHjL3Te6XfdrbgW2mcuofcp4EIEzTR4Eyk"
-TELEGRAM_CHAT_ID = "5665758763"
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "BURAYA_TELEGRAM_TOKEN_GELECEK")
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "BURAYA_CHAT_ID_GELECEK")
 
 # Yapay Zeka Onayı (Ollama veya yerel Bonsai/OmniRoute URL'si)
 USE_AI_CONFIRMATION = True
 AI_API_URL = "http://localhost:11434/v1/chat/completions"
 AI_MODEL = "qwen2.5:7b"
 
-# Risk ve Seans Ayarları (40 USDT Bakiye Kuralı)
-MAX_SL_DOLLAR = 10.0  # 0.01 lot için maksimum 10 dolar (10 USDT) Stop-Loss
+# Risk ve Seans Ayarları
+MAX_SL_DOLLAR = 10.0  # 0.01 lot için maksimum 10 dolar Stop-Loss
 TR_TZ = pytz.timezone("Europe/Istanbul")
 # ===========================================
 
 last_signal_time = None
 
 def send_telegram(message):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    url = f"https://telegram.org{TELEGRAM_TOKEN}/sendMessage"
     payload = {"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "Markdown"}
     try:
         r = requests.post(url, json=payload, timeout=10)
@@ -61,8 +62,8 @@ def ask_ai_confirmation(summary_text):
         )
         reply = resp.json()["choices"][0]["message"]["content"].strip()
         return reply.upper().startswith("ONAY"), reply
-    except Exception as e:
-        return True, f"Yerel AI kapalı/erişilemedi, matematiksel sinyal ile devam edildi."
+    except Exception:
+        return True, "Yerel AI kapalı/erişilemedi, matematiksel sinyal ile devam edildi."
 
 def analyze_market():
     global last_signal_time
